@@ -14,16 +14,23 @@ steps:
           gsutil defacl ch -u AllUsers:R gs://$PROJECT_ID-badges/
           gsutil -m -h "Cache-Control:no-cache,max-age=0" cp ./badges/*.svg gs://$PROJECT_ID-badges/badges/
         fi
+        # Sandbox runs as its own account (deployer: access-management/config/service_access.yaml).
+        # The other environments keep the shared one until their account exists.
+        SERVICE_ACCOUNT="$PROJECT_ID@appspot.gserviceaccount.com"
+        if [ "$PROJECT_ID" = "sandbox-309803" ]; then
+          SERVICE_ACCOUNT="cloud-build-badge@$PROJECT_ID.iam.gserviceaccount.com"
+        fi
         gcloud functions deploy cloud-build-badge                                   \
         --gen2                                                                      \
         --runtime python312                                                         \
         --entry-point build_badge                                                   \
         --trigger-topic=cloud-builds                                                \
+        --trigger-service-account $PROJECT_ID@appspot.gserviceaccount.com           \
         --region $LOCATION                                                          \
         --vpc-connector projects/$PROJECT_ID/locations/$LOCATION/connectors/main    \
         --ingress-settings internal-only                                            \
         --egress-settings all                                                       \
         --no-allow-unauthenticated                                                  \
-        --service-account $PROJECT_ID@appspot.gserviceaccount.com                   \
+        --service-account $$SERVICE_ACCOUNT                                         \
         --update-labels commitid=$COMMIT_SHA                                        \
         --set-env-vars BADGES_BUCKET=$PROJECT_ID-badges,TEMPLATE_PATH='builds/${repo}/${branch}.svg'
